@@ -3,6 +3,46 @@
 Локальный вебсервис отслеживания задач: FastAPI + SQLite + встроенный UI (Jinja2 + vanilla JS).
 Полное описание — в [TZ.md](TZ.md).
 
+## Возможности
+
+- **Канбан-доска** с колонками «Новые», «В работе», «Готово» и drag&drop между колонками.
+- **Задачи**: название, описание, срок выполнения, приоритет (низкий/средний/высокий).
+  Срок и приоритет взаимоисключающие; рекуррентные задачи повторяются раз в N дней.
+- **Статусы**: новая → в работе → завершена; завершённые задачи старше N дней
+  автоматически уходят в архив (`ARCHIVE_AFTER_DAYS`).
+- **Комментарии и история изменений** на странице задачи.
+- **Поиск** по названию и описанию, фильтры по приоритету и просроченным задачам.
+- **Экспорт и импорт** задач в JSON и CSV.
+- **Аутентификация**: сессионные cookie; первый пользователь становится админом,
+  регистрация может быть закрыта кодом (`REGISTRATION_CODE`).
+
+## Интерфейс
+
+**Первый запуск** — создание учётной записи администратора:
+
+![Первый запуск](docs/screenshots/01_setup.png)
+
+**Вход в систему**:
+
+![Вход](docs/screenshots/02_login.png)
+
+**Канбан-доска**: поиск, фильтры, кнопки экспорта и создания задачи:
+
+![Канбан-доска](docs/screenshots/03_board.png)
+
+**Карточка задачи**: статус, срок, автор, описание, комментарии и история:
+
+![Карточка задачи](docs/screenshots/04_task.png)
+
+**Создание задачи**: срок и приоритет, рекуррентные задачи с шагом в N дней:
+
+![Создание задачи](docs/screenshots/06_new_task_modal.png)
+
+**Админ-панель** `/admin`: пользователи, сброс паролей, доп. право
+«управление пользователями»:
+
+![Админ-панель](docs/screenshots/05_admin.png)
+
 ## Запуск
 
 ```bash
@@ -29,9 +69,36 @@ docker compose up -d --build
 docker exec task-tracker python -m app.cli reset-password <username>
 ```
 
+## API
+
+REST API по префиксу `/api/v1`; интерактивная документация — `/docs` (Swagger UI).
+
+- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
+- `GET/POST /api/v1/tasks`, `PATCH/DELETE /api/v1/tasks/{id}`, `POST /api/v1/tasks/{id}/complete`
+- `GET/POST /api/v1/tasks/{id}/comments`
+- `GET /api/v1/export?format=json|csv`, `POST /api/v1/import?format=json|csv`
+- `GET/POST/PATCH /api/v1/admin/users` — управление пользователями (админ)
+
 ## Тесты
 
 ```bash
 pip install -e ".[dev]"
 pytest
+```
+
+## Структура проекта
+
+```
+app/            FastAPI-приложение
+  main.py       точка входа, подключение роутеров
+  config.py     настройки из переменных окружения
+  models.py     модели SQLite (users, tasks, comments, history)
+  schemas.py    Pydantic-схемы запросов/ответов
+  auth.py       регистрация, вход, сессии
+  routers/      tasks, export, admin
+  templates/    Jinja2-страницы (доска, задача, вход, setup, admin)
+  static/       CSS и vanilla JS
+tests/          pytest-тесты (auth/роли, задачи, экспорт)
+docs/screenshots/  скриншоты интерфейса
+TZ.md           полное техническое задание
 ```
