@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Регистрация — Task Tracker{% endblock %}
+{% block content %}
+<div class="auth-card">
+  <h1>Регистрация</h1>
+  <form id="register-form">
+    <label>Username <input name="username" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.\-]{3,32}"></label>
+    <label>Пароль <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <label>Код регистрации <input name="code" type="text" placeholder="если требуется"></label>
+    <button class="btn btn-primary" type="submit">Создать аккаунт</button>
+  </form>
+  <p class="muted">Уже есть аккаунт? <a href="/login">Войти</a></p>
+</div>
+{% endblock %}
+{% block scripts %}<script>initRegisterPage();</script>{% endblock %}

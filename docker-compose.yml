@@ -1,0 +1,13 @@
+services:
+  task-tracker:
+    build: .
+    ports:
+      - "${PORT:-800…r)}"
+    environment:
+      - TZ=Asia/Yekaterinburg
+      - REGISTRATION_CODE=${REGI…code
+      - ARCHIVE_AFTER_DAYS=${ARCHI…ays}
+      - DATA_DIR=/data
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

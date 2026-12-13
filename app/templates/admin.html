@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Админ — Task Tracker{% endblock %}
+{% block content %}
+<h1 class="page-title">Пользователи</h1>
+{% if is_admin %}
+<form id="user-create" class="toolbar">
+  <input name="username" placeholder="Username (3–32: a-z, 0-9, _ . -)" required minlength="3" maxlength="32">
+  <input name="password" type="password" placeholder="Пароль (мин. 8 символов)" required minlength="8">
+  <button class="btn btn-primary" type="submit">Создать пользователя</button>
+</form>
+{% else %}
+<p class="hint">Вам доступно: список пользователей и сброс паролей. Создание пользователей и выдача прав — только админ.</p>
+{% endif %}
+<table class="admin-table">
+  <thead>
+    <tr><th>ID</th><th>Username</th><th>Роль</th><th>Управление пользователями</th><th>Создан</th><th></th></tr>
+  </thead>
+  <tbody id="users-body"></tbody>
+</table>
+{% endblock %}
+{% block scripts %}
+<script>initAdminPage({{ 'true' if is_admin else 'false' }});</script>
+{% endblock %}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Task Tracker{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">📋 Task Tracker</a>
+  <nav>
+    {% if username %}
+      {% if is_manager %}<a class="btn btn-ghost" href="/admin">Админ</a>{% endif %}
+      <span class="whoami">{{ username }}</span>
+      <button id="btn-logout" class="btn btn-ghost" type="button">Выйти</button>
+    {% endif %}
+  </nav>
+</header>
+<main class="container">
+  {% block content %}{% endblock %}
+</main>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

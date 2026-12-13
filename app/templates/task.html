@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Задача — Task Tracker{% endblock %}
+{% block content %}
+<div id="task-root" data-task-id="{{ task_id }}">
+  <p class="muted">Загрузка…</p>
+</div>
+
+<!-- Модалка редактирования (та же разметка, что на доске) -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-card">
+    <h2 id="modal-title">Редактировать задачу</h2>
+    <form id="task-form">
+      <input type="hidden" name="task_id">
+      <label>Название *<input name="title" required maxlength="500"></label>
+      <label>Описание<textarea name="description" rows="4"></textarea></label>
+      <div class="row2">
+        <label>Срок (последний день)<input name="due_date" type="date"></label>
+        <label>Приоритет
+          <select name="priority">
+            <option value="">—</option>
+            <option value="low">Низкий</option>
+            <option value="medium">Средний</option>
+            <option value="high">Высокий</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint muted">Срок и приоритет взаимоисключающие.</p>
+      <fieldset class="recurrence">
+        <legend>Повторяющаяся</legend>
+        <label class="chk"><input type="checkbox" id="rec-on"> Повторять каждые … дней</label>
+        <input id="rec-days" name="every_days" type="number" min="1" placeholder="дни" disabled>
+      </fieldset>
+      <div class="modal-actions">
+        <button class="btn" type="button" id="modal-cancel">Отмена</button>
+        <button class="btn btn-primary" type="submit">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script>initTaskPage({{ task_id }});</script>{% endblock %}

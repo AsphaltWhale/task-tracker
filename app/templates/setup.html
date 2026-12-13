@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Первый запуск — Task Tracker{% endblock %}
+{% block content %}
+<div class="auth-card">
+  <h1>Первый запуск</h1>
+  <p class="muted">Создайте учётную запись администратора (первый пользователь).</p>
+  <form id="setup-form">
+    <label>Username <input name="username" required minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.\-]{3,32}"></label>
+    <label>Пароль <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <button class="btn btn-primary" type="submit">Создать и войти</button>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}<script>initSetupPage();</script>{% endblock %}

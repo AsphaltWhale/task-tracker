@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Доска — Task Tracker{% endblock %}
+{% block content %}
+<section class="toolbar">
+  <input id="search" type="search" placeholder="Поиск по названию и описанию…">
+  <select id="filter-priority">
+    <option value="">Все приоритеты</option>
+    <option value="high">Высокий</option>
+    <option value="medium">Средний</option>
+    <option value="low">Низкий</option>
+  </select>
+  <select id="filter-sort">
+    <option value="created_at:desc">Сначала новые</option>
+    <option value="created_at:asc">Сначала старые</option>
+    <option value="due_date:asc">По сроку</option>
+    <option value="priority:desc">По приоритету</option>
+    <option value="title:asc">По названию</option>
+  </select>
+  <label class="chk"><input type="checkbox" id="filter-overdue"> Только просроченные</label>
+  <button id="btn-new-task" class="btn btn-primary" type="button">+ Новая задача</button>
+  <span class="spacer"></span>
+  <a class="btn" href="/api/v1/export?format=json" title="Скачать все задачи в JSON">Экспорт JSON</a>
+  <a class="btn" href="/api/v1/export?format=csv" title="Скачать все задачи в CSV">Экспорт CSV</a>
+  <label class="btn" title="Импорт задач из JSON/CSV">Импорт… <input type="file" id="import-file" accept=".json,.csv" hidden></label>
+</section>
+
+<section id="board" class="board">
+  <div class="column" data-status="new">
+    <h2>Новые <span class="count" data-count="new"></span></h2>
+    <div class="column-body" data-drop="new"></div>
+  </div>
+  <div class="column" data-status="in_progress">
+    <h2>В работе <span class="count" data-count="in_progress"></span></h2>
+    <div class="column-body" data-drop="in_progress"></div>
+  </div>
+  <div class="column" data-status="done">
+    <h2>Готово <span class="count" data-count="done"></span></h2>
+    <div class="column-body" data-drop="done"></div>
+  </div>
+</section>
+
+<!-- Модальное окно: создание/редактирование задачи -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-card">
+    <h2 id="modal-title">Новая задача</h2>
+    <form id="task-form">
+      <input type="hidden" name="task_id">
+      <label>Название *<input name="title" required maxlength="500"></label>
+      <label>Описание<textarea name="description" rows="4"></textarea></label>
+      <div class="row2">
+        <label>Срок (последний день)<input name="due_date" type="date"></label>
+        <label>Приоритет
+          <select name="priority">
+            <option value="">—</option>
+            <option value="low">Низкий</option>
+            <option value="medium">Средний</option>
+            <option value="high">Высокий</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint muted">Срок и приоритет взаимоисключающие. Приоритет можно задать только у задачи без срока.</p>
+      <fieldset class="recurrence">
+        <legend>Повторяющаяся</legend>
+        <label class="chk"><input type="checkbox" id="rec-on"> Повторять каждые … дней</label>
+        <input id="rec-days" name="every_days" type="number" min="1" placeholder="дни" disabled>
+        <p class="hint muted">Повторение требует срок; приоритет при повторении недоступен.</p>
+      </fieldset>
+      <div class="modal-actions">
+        <button class="btn" type="button" id="modal-cancel">Отмена</button>
+        <button class="btn btn-primary" type="submit">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script>initBoardPage();</script>{% endblock %}
