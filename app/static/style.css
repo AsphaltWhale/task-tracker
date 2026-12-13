@@ -41,6 +41,7 @@ body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; ba
 .muted { color: var(--muted); font-size: 13px; }
 .hint { margin: 4px 0; }
 .modal { position: fixed; inset: 0; background: rgba(9,30,66,.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal[hidden] { display: none; }
 .modal-card { background: #fff; border-radius: 8px; padding: 20px; width: min(560px, 92vw); max-height: 90vh; overflow-y: auto; }
 .modal-card h2 { margin-top: 0; }
 .modal-card label { display: block; margin-bottom: 12px; font-size: 14px; }
