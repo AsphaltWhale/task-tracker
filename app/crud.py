@@ -2,13 +2,12 @@
 import json
 from datetime import timedelta
 
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session, selectinload
 
-from . import recurrence, search, timeutil
+from . import recurrence, timeutil
 from .config import ARCHIVE_AFTER_DAYS
 from .models import Comment, HistoryEntry, Task, User
-
-SORTABLE = {"created_at", "due_date", "title", "priority"}
 
 
 def log_change(db: Session, task_id: int, field: str, old, new, actor: str) -> None:
@@ -47,6 +46,11 @@ def archive_stale_done(db: Session) -> int:
 def list_tasks(db: Session, *, search_q: str | None = None, status: str | None = None,
                priority: str | None = None, overdue: bool | None = None, sort: str = "created_at", order: str = "desc",
                limit: int = 50, offset: int = 0, include_archived: bool = False):
+    """Фильтрация и сортировка — на стороне SQL (эталон семантики: search.matches, is_overdue).
+
+    Пустые значения при сортировке: в конец при asc, в начало при desc (стабильно,
+    тай-брейк — id по возрастанию). Семантика эквивалентна прежней Python-версии.
+    """
     archive_stale_done(db)
     q = db.query(Task)
     if not include_archived:
@@ -55,26 +59,37 @@ def list_tasks(db: Session, *, search_q: str | None = None, status: str | None =
         q = q.filter(Task.status == status)
     if priority:
         q = q.filter(Task.priority == priority)
-    q = q.order_by(Task.id)
-    tasks = q.all()
     if search_q:
-        tasks = [t for t in tasks if search.matches(t, search_q)]
+        # casefold-UDF (db.py): регистронезависимая подстрока в title/description, кириллица-safe
+        cq = search_q.casefold()
+        q = q.filter(or_(func.instr(func.casefold(Task.title), cq) > 0,
+                         func.instr(func.casefold(Task.description), cq) > 0))
     if overdue is not None:
-        tasks = [t for t in tasks if is_overdue(t) == overdue]
-    # сортировка (пустые значения — в конец)
-    if sort in SORTABLE:
-        reverse = order == "desc"
-        if sort == "priority":
-            rank = {"high": 0, "medium": 1, "low": 2, None: 3}
-            tasks.sort(key=lambda t: rank.get(t.priority, 3), reverse=reverse)
-        elif sort == "due_date":
-            tasks.sort(key=lambda t: (t.due_date is None, t.due_date), reverse=reverse)
-        elif sort == "title":
-            tasks.sort(key=lambda t: t.title.casefold(), reverse=reverse)
+        today = timeutil.today()
+        if overdue:
+            q = q.filter(and_(Task.due_date.isnot(None), Task.status != "done", Task.due_date < today))
         else:
-            tasks.sort(key=lambda t: t.created_at, reverse=reverse)
-    total = len(tasks)
-    page = tasks[offset:offset + limit]
+            q = q.filter(or_(Task.due_date.is_(None), Task.status == "done", Task.due_date >= today))
+    # сортировка
+    reverse = order == "desc"
+    if sort == "priority":
+        key = case((Task.priority == "high", 0), (Task.priority == "medium", 1),
+                   (Task.priority == "low", 2), else_=3)
+        q = q.order_by(key.desc() if reverse else key.asc(), Task.id)
+    elif sort == "due_date":
+        nulls_flag = case((Task.due_date.is_(None), 1), else_=0)
+        col = Task.due_date.desc() if reverse else Task.due_date.asc()
+        q = q.order_by(nulls_flag.desc() if reverse else nulls_flag.asc(), col, Task.id)
+    elif sort == "title":
+        key = func.casefold(Task.title)
+        q = q.order_by(key.desc() if reverse else key.asc(), Task.id)
+    elif sort == "created_at":
+        col = Task.created_at.desc() if reverse else Task.created_at.asc()
+        q = q.order_by(col, Task.id)
+    else:
+        q = q.order_by(Task.id)
+    total = q.count()
+    page = q.offset(offset).limit(limit).all()
     return page, total
 
 

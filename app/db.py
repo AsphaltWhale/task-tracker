@@ -6,7 +6,13 @@ from .config import DB_PATH, DATA_DIR, SECRET_KEY_FILE
 from .models import Base
 
 
+def _casefold_udf(s):
+    """SQLite-функция casefold(x): полная юникод-нормализация (lower() SQLite — только ASCII)."""
+    return s.casefold() if isinstance(s, str) else s
+
+
 def _connect_wal(dbapi_conn, _rec):
+    dbapi_conn.create_function("casefold", 1, _casefold_udf, deterministic=True)
     cur = dbapi_conn.cursor()
     cur.execute("PRAGMA journal_mode=WAL")
     cur.execute("PRAGMA foreign_keys=ON")

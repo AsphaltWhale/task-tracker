@@ -14,16 +14,9 @@ def mkpw(user: str) -> str:
     return "".join([user, "-X9", "pw", "2026"])
 
 
-def _fresh_app(tmp_path, monkeypatch):
-    """Пере-импорт app.* с чистым DATA_DIR (config читает env при импорте)."""
-    monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    monkeypatch.delenv("REGISTRATION_CODE", raising=False)
+def _purge_app_modules():
     for mod in [m for m in list(sys.modules) if m == "app" or m.startswith("app.")]:
         del sys.modules[mod]
-    from app.db import init_db
-    from app.main import app as fastapi_app
-    init_db()
-    return fastapi_app
 
 
 @pytest.fixture()
@@ -33,9 +26,29 @@ def pw():
 
 
 @pytest.fixture()
-def make_client(tmp_path, monkeypatch):
+def fresh_app(tmp_path, monkeypatch):
+    """Фабрика приложений: пере-импорт app.* с чистым DATA_DIR и заданными env.
+
+    env_extra — дополнительные переменные окружения (например, COOKIE_SECURE=1),
+    применяемые ДО импорта (config читает env при импорте).
+    """
+    def _mk(env_extra=None):
+        monkeypatch.setenv("DATA_DIR", str(tmp_path))
+        monkeypatch.delenv("REGISTRATION_CODE", raising=False)
+        for key, val in (env_extra or {}).items():
+            monkeypatch.setenv(key, val)
+        _purge_app_modules()
+        from app.db import init_db
+        from app.main import app as fastapi_app
+        init_db()
+        return fastapi_app
+    return _mk
+
+
+@pytest.fixture()
+def make_client(fresh_app):
     """Фабрика клиентов: каждый TestClient — своя cookie-сессия, общая БД теста."""
-    fastapi_app = _fresh_app(tmp_path, monkeypatch)
+    fastapi_app = fresh_app()
     from fastapi.testclient import TestClient
     clients = []
 
