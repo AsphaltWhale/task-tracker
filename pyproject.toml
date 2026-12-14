@@ -1,6 +1,6 @@
 [project]
 name = "task-tracker"
-version = "0.5.0"
+version = "0.5.1"
 description = "Локальный вебсервис отслеживания задач (FastAPI + SQLite)"
 requires-python = ">=3.12"
 dependencies = [

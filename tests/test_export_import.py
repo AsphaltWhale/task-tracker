@@ -1,4 +1,5 @@
 """Экспорт/импорт (критерий приёмки 10 — round-trip): JSON и CSV, авторизация, ошибки."""
+import json
 
 
 def _seed(c):
@@ -71,3 +72,38 @@ def test_import_invalid_json_400(make_client, register):
                files={"file": ("bad.json", "{not json", "application/json")})
     assert r.status_code == 400
     assert "detail" in r.json()
+
+
+def test_import_validates_rows(make_client, register):
+    """Строки импорта проверяются теми же правилами, что и API (ТЗ §3.1)."""
+    c = make_client(); register(c, "root")
+    content = json.dumps({"tasks": [
+        {"title": "Норма", "status": "new"},
+        {"title": "Мусорный статус", "status": "archived"},
+        {"title": "Мусорный приоритет", "priority": "urgent"},
+        {"title": "Срок и приоритет", "due_date": "2026-12-31", "priority": "high"},
+        {"title": "Повтор без срока", "recurrence_every_days": 3},
+    ]}, ensure_ascii=False)
+    r = c.post("/api/v1/import", params={"format": "json"},
+               files={"file": ("t.json", content, "application/json")})
+    assert r.status_code == 200, r.text
+    report = r.json()
+    assert report["created"] == 1
+    assert len(report["skipped_invalid"]) == 4
+    # номера строк в отчёте — реальные индексы проблемных строк
+    assert any("row #2" in s for s in report["skipped_invalid"])
+    assert any("row #5" in s for s in report["skipped_invalid"])
+    titles = [t["title"] for t in c.get("/api/v1/tasks").json()["tasks"]]
+    assert titles == ["Норма"]
+
+
+def test_import_logs_history(make_client, register):
+    """Импортированная задача попадает в историю (как при обычном создании)."""
+    c = make_client(); register(c, "root")
+    content = json.dumps({"tasks": [{"title": "Из импорта"}]}, ensure_ascii=False)
+    r = c.post("/api/v1/import", params={"format": "json"},
+               files={"file": ("t.json", content, "application/json")})
+    assert r.status_code == 200
+    tid = c.get("/api/v1/tasks").json()["tasks"][0]["id"]
+    h = c.get(f"/api/v1/tasks/{tid}/history").json()
+    assert any(e["field"] == "created" and e["changed_by"] == "root" for e in h)

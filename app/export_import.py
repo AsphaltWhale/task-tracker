@@ -1,13 +1,19 @@
-"""Экспорт/импорт JSON и CSV (ТЗ §3.5)."""
+"""Экспорт/импорт JSON и CSV (ТЗ §3.5).
+
+Импорт создаёт задачи (дубликаты по точному title пропускаются); каждая строка
+валидируется теми же правилами, что и API (ТЗ §3.1) — невалидные строки идут
+в skipped_invalid отчёта, а не в базу.
+"""
 import csv
 import io
 import json
-from datetime import date, datetime
+from datetime import date
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from .models import Comment, Task, User
+from . import crud, schemas
+from .models import Task, User
 
 CSV_COLUMNS = ["id", "title", "description", "status", "due_date", "priority",
                "recurrence_every_days", "author", "created_at", "updated_at", "completed_at"]
@@ -58,6 +64,34 @@ def _resolve_author(db: Session, name: str | None, fallback: User) -> tuple[User
     return fallback, True
 
 
+def _validate_row(row: dict) -> tuple[str, str | None, str | None, str | None, str]:
+    """Валидация строки импорта по правилам API (ТЗ §3.1). Бросает ValueError."""
+    title = (row.get("title") or "").strip()
+    if not title:
+        raise ValueError("пустой title")
+    status = row.get("status") or "new"
+    if status not in schemas.STATUSES:
+        raise ValueError(f"недопустимый статус: {status!r}")
+    due_date = _parse_date(row.get("due_date"))
+    priority = row.get("priority") or None
+    if priority and priority not in schemas.PRIORITIES:
+        raise ValueError(f"недопустимый приоритет: {priority!r}")
+    every = row.get("recurrence_every_days")
+    rec = None
+    if every not in (None, ""):
+        if isinstance(every, bool):
+            raise ValueError(f"recurrence_every_days должен быть целым ≥ 1: {every!r}")
+        try:
+            n = int(every)
+        except (TypeError, ValueError):
+            raise ValueError(f"recurrence_every_days должен быть целым ≥ 1: {every!r}")
+        if n < 1:
+            raise ValueError(f"recurrence_every_days должен быть ≥ 1: {n}")
+        rec = json.dumps({"every_days": n}, ensure_ascii=False)
+    schemas.validate_fields(due_date, priority, rec)
+    return title, due_date, priority, rec, status
+
+
 def import_data(db: Session, *, content: str, fmt: str, fallback_author: User) -> dict:
     """Создать задачи из JSON/CSV. Дубликаты (по точному title) пропускаются."""
     created = 0
@@ -77,34 +111,32 @@ def import_data(db: Session, *, content: str, fmt: str, fallback_author: User) -
     else:
         raise HTTPException(status_code=400, detail="Поддерживаются только JSON и CSV")
 
-    for row in rows:
+    for i, row in enumerate(rows, start=1):
         try:
-            title = (row.get("title") or "").strip()
-            if not title:
-                skipped_invalid.append(f"row #{len(rows)}: пустой title")
-                continue
-            if title in existing:
-                skipped_duplicates.append(title)
-                continue
-            author, fb = _resolve_author(db, row.get("author"), fallback_author)
-            if fb:
-                author_fallback.append(title)
-            every = row.get("recurrence_every_days")
-            rec = json.dumps({"every_days": int(every)}) if every not in (None, "") else None
-            task = Task(
-                title=title,
-                description=row.get("description") or None,
-                status=row.get("status") or "new",
-                due_date=_parse_date(row.get("due_date")),
-                priority=row.get("priority") or None,
-                recurrence=rec,
-                author_id=author.id,
-            )
-            db.add(task)
-            existing.add(title)
-            created += 1
-        except Exception as e:  # noqa: BLE001
-            skipped_invalid.append(f"row: {e}")
+            title, due_date, priority, rec, status = _validate_row(row)
+        except ValueError as e:
+            skipped_invalid.append(f"row #{i}: {e}")
+            continue
+        if title in existing:
+            skipped_duplicates.append(title)
+            continue
+        author, fb = _resolve_author(db, row.get("author"), fallback_author)
+        if fb:
+            author_fallback.append(title)
+        task = Task(
+            title=title,
+            description=row.get("description") or None,
+            status=status,
+            due_date=due_date,
+            priority=priority,
+            recurrence=rec,
+            author_id=author.id,
+        )
+        db.add(task)
+        db.flush()  # нужен id для записи в историю
+        crud.log_change(db, task.id, "created", None, title, fallback_author.username)
+        existing.add(title)
+        created += 1
     db.commit()
     return {
         "created": created,

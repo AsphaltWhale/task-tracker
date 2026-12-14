@@ -29,21 +29,26 @@ def _detail(t: Task) -> schemas.TaskDetail:
 
 
 def _validate_patch(task: Task, body: schemas.TaskUpdate):
-    """Проверка взаимоисключаемости после слияния полей (PATCH-семантика)."""
-    due = body.due_date
-    if body.clear_due_date:
-        due = None
-    pri = body.priority
-    if body.clear_priority:
-        pri = None
-    rec = body.recurrence
-    if body.clear_recurrence:
-        rec = None
-    elif isinstance(rec, dict):
+    """Проверка взаимоисключаемости ИТОГОВОГО состояния после слияния с текущими полями.
+
+    Поле, отсутствующее в PATCH-теле, остаётся как есть; явный null в теле означает
+    «очистить». Проверяем именно merged-состояние: иначе PATCH {priority} на задаче
+    с due_date создал бы состояние, нарушающее взаимоисключаемость (ТЗ §3.1).
+    """
+    fs = body.model_fields_set
+
+    def merged(name: str, clear_flag: bool):
+        if clear_flag:
+            return None
+        if name in fs:  # поле передано явно (в т.ч. null = «очистить»)
+            return getattr(body, name)
+        return getattr(task, name)
+
+    due = merged("due_date", body.clear_due_date)
+    pri = merged("priority", body.clear_priority)
+    rec = merged("recurrence", body.clear_recurrence)
+    if isinstance(rec, dict):
         rec = json.dumps(rec, ensure_ascii=False)
-    if due is None and pri is None and rec is None:
-        # все поля остаются как есть — проверяем текущее состояние задачи
-        due, pri, rec = task.due_date, task.priority, task.recurrence
     try:
         schemas.validate_fields(due, pri, rec)
     except ValueError as e:
@@ -66,7 +71,7 @@ def list_tasks(
 ):
     tasks, total = crud.list_tasks(
         db, search_q=search, status=status, priority=priority, overdue=overdue, sort=sort, order=order,
-        limit=limit, offset=offset, include_archived=include_archived, user=user)
+        limit=limit, offset=offset, include_archived=include_archived)
     return {"total": total, "tasks": [_read(t) for t in tasks]}
 
 

@@ -71,6 +71,8 @@ function wireLogout() {
 }
 
 // ---------- Board page ----------
+let taskPageReload = null; // хук перерисовки страницы задачи (ставит initTaskPage)
+
 function cardHtml(t) {
   const badges = [];
   if (t.priority) badges.push(`<span class="badge ${t.priority}">${PRIORITY_LABEL[t.priority] || t.priority}</span>`);
@@ -96,6 +98,13 @@ async function loadBoard() {
   const data = await api("/api/v1/tasks?" + params.toString());
   boardState.tasks = data.tasks;
   renderBoard();
+  // доска показывает не более 200 задач — предупреждаем, если остальные скрыты
+  const hint = document.getElementById("board-hint");
+  if (hint) {
+    hint.textContent = data.total > data.tasks.length
+      ? `Показаны ${data.tasks.length} из ${data.total} — уточните фильтр или поиск`
+      : "";
+  }
 }
 
 function renderBoard() {
@@ -203,6 +212,8 @@ function initTaskModal() {
       description: form.description.value.trim() || null,
       due_date: form.due_date.value || null,
       priority: form.priority.value || null,
+      // явный null при выключенной галочке очищает повторение (PATCH-семантика)
+      recurrence: null,
     };
     if (recOn.checked) {
       const n = parseInt(recDays.value, 10);
@@ -216,7 +227,8 @@ function initTaskModal() {
         await api("/api/v1/tasks", { method: "POST", body: JSON.stringify(body) });
       }
       modal.hidden = true;
-      await loadBoard();
+      if (taskPageReload) await taskPageReload();  // страница задачи — перерисовать её
+      else await loadBoard();                      // доска — перезагрузить
       toast("Сохранено");
     } catch (err) { toast(err.message, true); }
   });
@@ -266,6 +278,7 @@ function initBoardPage() {
 // ---------- Task page ----------
 async function initTaskPage(taskId) {
   wireLogout();
+  initTaskModal(); // модалка редактирования есть в разметке страницы — подключаем обработчики
   const root = document.getElementById("task-root");
 
   async function render() {
@@ -358,22 +371,14 @@ async function initTaskPage(taskId) {
   function fieldLabel(f) {
     return ({ created: "Создана", title: "Название", description: "Описание", status: "Статус",
               due_date: "Срок", priority: "Приоритет", recurrence: "Повторение",
-              completed_at: "Завершена", "recurrence": "Повторение" })[f] || f;
+              completed_at: "Завершена" })[f] || f;
   }
 
-  // переиспользуем модалку с доски — добавим её в DOM страницы задачи
   function openEditModal(t) {
-    let modal = document.getElementById("modal");
-    if (!modal) {
-      modal = document.createElement("div");
-      modal.id = "modal";
-      modal.className = "modal";
-      modal.innerHTML = document.getElementById("task-modal-tpl")?.innerHTML || "";
-      document.body.appendChild(modal);
-    }
-    openTaskModal(t);
+    openTaskModal(t); // модалка уже есть в разметке страницы (task.html)
   }
 
+  taskPageReload = render; // модалка (initTaskModal) после сохранения перерисует страницу задачи
   await render();
 }
 

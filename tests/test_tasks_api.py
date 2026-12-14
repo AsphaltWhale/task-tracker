@@ -73,3 +73,35 @@ def test_comments(make_client, register):
     assert r.status_code == 201
     detail = c.get(f"/api/v1/tasks/{tid}").json()
     assert any(cm["text"] == "Комментарий" and cm["author"] == "root" for cm in detail["comments"])
+
+
+def test_patch_cannot_break_mutual_exclusivity(make_client, register):
+    """PATCH проверяет итоговое состояние после слияния, а не только переданные поля."""
+    c = make_client(); register(c, "root")
+    # задача со сроком; добавление приоритета без очистки срока — нарушение (422)
+    tid = c.post("/api/v1/tasks", json={"title": "Срок", "due_date": "2026-12-31"}).json()["id"]
+    assert c.patch(f"/api/v1/tasks/{tid}", json={"priority": "high"}).status_code == 422
+    # состояние не испорчено
+    t = c.get(f"/api/v1/tasks/{tid}").json()
+    assert t["due_date"] == "2026-12-31" and t["priority"] is None
+    # очистка срока и установка приоритета в одном запросе — легальны
+    assert c.patch(f"/api/v1/tasks/{tid}",
+                   json={"clear_due_date": True, "priority": "high"}).status_code == 200
+    t = c.get(f"/api/v1/tasks/{tid}").json()
+    assert t["due_date"] is None and t["priority"] == "high"
+    # задача с приоритетом; добавление срока — тоже 422
+    tid2 = c.post("/api/v1/tasks", json={"title": "Приоритет", "priority": "low"}).json()["id"]
+    assert c.patch(f"/api/v1/tasks/{tid2}", json={"due_date": "2026-12-31"}).status_code == 422
+
+
+def test_patch_explicit_null_clears_field(make_client, register):
+    """Явный null в PATCH очищает поле; отсутствие поля — оставляет как есть."""
+    c = make_client(); register(c, "root")
+    tid = c.post("/api/v1/tasks",
+                 json={"title": "Повтор", "due_date": "2026-12-31", "recurrence": {"every_days": 2}}).json()["id"]
+    assert c.patch(f"/api/v1/tasks/{tid}", json={"recurrence": None}).status_code == 200
+    t = c.get(f"/api/v1/tasks/{tid}").json()
+    assert t["recurrence"] is None and t["due_date"] == "2026-12-31"
+    # поле, не переданное в PATCH, не меняется
+    assert c.patch(f"/api/v1/tasks/{tid}", json={"title": "Новое название"}).status_code == 200
+    assert c.get(f"/api/v1/tasks/{tid}").json()["due_date"] == "2026-12-31"

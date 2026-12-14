@@ -46,8 +46,7 @@ def archive_stale_done(db: Session) -> int:
 
 def list_tasks(db: Session, *, search_q: str | None = None, status: str | None = None,
                priority: str | None = None, overdue: bool | None = None, sort: str = "created_at", order: str = "desc",
-               limit: int = 50, offset: int = 0, include_archived: bool = False,
-               user: User | None = None):
+               limit: int = 50, offset: int = 0, include_archived: bool = False):
     archive_stale_done(db)
     q = db.query(Task)
     if not include_archived:
