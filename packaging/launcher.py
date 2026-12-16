@@ -10,10 +10,11 @@
   * Выход — остановить сервер и закрыть лаунчер
 
 Порт по умолчанию 8010 (8000 может быть занят другим сервисом).
-Настройки — файл ``tasktracker.ini`` рядом с exe:
+По умолчанию сервер слушает 0.0.0.0 — доступен и из локальной сети
+(http://<IP-машины>:8010). Настройки — файл ``tasktracker.ini`` рядом с exe:
 
     [server]
-    host = 127.0.0.1
+    host = 0.0.0.0          ; 127.0.0.1 — только с этой машины
     port = 8010
     open_browser = 1        ; 0 — не открывать браузер при старте
 
@@ -80,7 +81,7 @@ def data_dir(base: Path) -> Path:
 
 
 def load_config() -> dict:
-    cfg = {"host": "127.0.0.1", "port": 8010, "open_browser": True}
+    cfg = {"host": "0.0.0.0", "port": 8010, "open_browser": True}
     ini = _install_dir() / "tasktracker.ini"
     if ini.is_file():
         cp = configparser.ConfigParser()
@@ -176,7 +177,13 @@ def ensure_single_instance() -> bool:
     return True
 
 
-# ------------------------------------------------------------------- server
+# ---------------------------------------------------------------------- server
+
+def _client_host(host: str) -> str:
+    """Адрес для подключения с этой же машины: 0.0.0.0 — не адрес, а флаг
+    «слушать все интерфейсы»; для health-проверки и браузера берём loopback."""
+    return "127.0.0.1" if host in ("0.0.0.0", "::", "*") else host
+
 
 def _health_ok(host: str, port: int) -> bool:
     try:
@@ -230,7 +237,7 @@ class ServerThread:
         while time.monotonic() < deadline:
             if self.error is not None:
                 return False
-            if _health_ok(self._host, self._port):
+            if _health_ok(_client_host(self._host), self._port):
                 return True
             if self._done.is_set():
                 return False  # поток умер без ошибки — сервер не поднялся
@@ -283,7 +290,7 @@ class TrayApp:
 
     @property
     def url(self) -> str:
-        return f"http://{self.cfg['host']}:{self.cfg['port']}"
+        return f"http://{_client_host(self.cfg['host'])}:{self.cfg['port']}"
 
     # -- состояние / меню
 
@@ -446,7 +453,12 @@ def main() -> int:
     install_error_hooks()
     log.info("=== Task Tracker launcher start (frozen=%s) ===", _frozen())
     log.info("Каталог данных: %s", data)
-    log.info("Адрес сервера: %s", f"http://{cfg['host']}:{cfg['port']}")
+    log.info(
+        "Сервер слушает %s:%s; адрес с этой машины: %s",
+        cfg["host"],
+        cfg["port"],
+        f"http://{_client_host(cfg['host'])}:{cfg['port']}",
+    )
 
     data.mkdir(parents=True, exist_ok=True)
     os.environ["DATA_DIR"] = str(data)
