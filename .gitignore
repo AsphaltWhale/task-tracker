@@ -9,3 +9,7 @@ __pycache__/
 *.db-shm
 .coverage
 *.egg-info/
+.venv-build/
+build/
+dist/
+packaging/output/
