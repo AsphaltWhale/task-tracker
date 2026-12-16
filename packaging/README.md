@@ -27,6 +27,10 @@ cd packaging && mkdir -p output
 Версия задаётся в трёх местах (держать синхронно): `pyproject.toml`,
 `app/main.py` (FastAPI `version=`), `packaging/installer.nsi` (`APPVERSION`).
 
+**Важно:** `installer.nsi` должен быть в кодировке **UTF-8 с BOM** — иначе
+makensis прочитает его как ANSI и вся кириллица (названия компонентов,
+строк интерфейса) в инсталляторе превратится в кракозябры.
+
 ## Что входит в инсталлятор
 
 - `dist/TaskTracker/` — программа (трей-лаунчер + сервер в одном exe);
