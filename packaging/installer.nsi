@@ -1,4 +1,4 @@
-; Task Tracker — установщик Windows (NSIS)
+﻿; Task Tracker — установщик Windows (NSIS)
 ; Сборка из каталога packaging:  makensis installer.nsi
 ; Требует: заранее собранный dist\TaskTracker\ (PyInstaller) и tasktracker.ico
 
