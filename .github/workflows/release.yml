@@ -39,6 +39,7 @@ jobs:
         working-directory: packaging
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force -Path output | Out-Null
           $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
           if (-not (Test-Path $makensis)) { $makensis = "makensis" }
           & $makensis installer.nsi
