@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" pyinstaller pystray pillow
+
+      - name: Run tests
+        run: python -m pytest
+
+      - name: Regenerate icons
+        run: python packaging/make_icon.py
+
+      - name: Build exe (PyInstaller)
+        run: pyinstaller packaging/task-tracker.spec --noconfirm --distpath dist --workpath build
+
+      - name: Build installer (NSIS)
+        working-directory: packaging
+        shell: pwsh
+        run: |
+          $makensis = "makensis"
+          if (-not (Get-Command $makensis -ErrorAction SilentlyContinue)) {
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          & $makensis installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $nsi = Get-Content packaging/installer.nsi -Raw -Encoding UTF8
+          $version = [regex]::Match($nsi, '!define APPVERSION\s+"([^"]+)"').Groups[1].Value
+          $exe = "packaging/output/TaskTracker-Setup-$version.exe"
+          if (-not (Test-Path $exe)) { throw "installer not found: $exe" }
+          gh release create "${{ github.ref_name }}" $exe `
+            --title "Task Tracker ${{ github.ref_name }}" `
+            --generate-notes
