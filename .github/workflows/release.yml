@@ -32,14 +32,15 @@ jobs:
       - name: Build exe (PyInstaller)
         run: pyinstaller packaging/task-tracker.spec --noconfirm --distpath dist --workpath build
 
+      - name: Install NSIS
+        run: choco install nsis --no-progress -y
+
       - name: Build installer (NSIS)
         working-directory: packaging
         shell: pwsh
         run: |
-          $makensis = "makensis"
-          if (-not (Get-Command $makensis -ErrorAction SilentlyContinue)) {
-            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
-          }
+          $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) { $makensis = "makensis" }
           & $makensis installer.nsi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
