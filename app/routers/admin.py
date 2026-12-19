@@ -59,5 +59,7 @@ def reset_password(user_id: int, body: schemas.PasswordResetIn,
     if target.is_admin and not user.is_admin:
         raise HTTPException(status_code=403, detail="Сбросить пароль админа может только админ")
     target.password_hash = security.hash_password(body.password)
+    # инвалидируем все сессии сброшенного пользователя (старые cookie перестают действовать)
+    target.token_version = (target.token_version or 0) + 1
     db.commit()
     return {"ok": True}

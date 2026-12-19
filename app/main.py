@@ -15,7 +15,7 @@ from .db import SessionLocal, get_session, init_db
 from .models import User
 from .routers import admin as admin_router, export as export_router, tasks as tasks_router
 
-os.environ.setdefault("TZ", "Asia/Yekaterinburg")
+# Зона времени: TZ из окружения или Asia/Yekaterinburg по умолчанию — см. timeutil.
 
 _DIR = os.path.dirname(os.path.abspath(__file__))
 templates = Jinja2Templates(directory=os.path.join(_DIR, "templates"))
@@ -47,9 +47,15 @@ def health():
 # ---------- UI-страницы ----------
 
 def _page_user(request: Request, db: Session) -> User | None:
-    """Пользователь UI-страницы по cookie; None — не авторизован."""
-    uid = security.current_user_id(request)
-    return db.get(User, uid) if uid is not None else None
+    """Пользователь UI-страницы по cookie; None — не авторизован (в т.ч. cookie устарел)."""
+    session = security.current_session(request)
+    if session is None:
+        return None
+    uid, tv = session
+    user = db.get(User, uid)
+    if user is None or tv != (user.token_version or 0):
+        return None
+    return user
 
 
 def _auth_redirect(db: Session) -> RedirectResponse:

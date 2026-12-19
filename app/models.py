@@ -19,6 +19,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     can_manage_users: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # версия сессий: растёт при смене/сбросе пароля, инвалидируя выданные ранее JWT
+    token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=timeutil.now)
 
 

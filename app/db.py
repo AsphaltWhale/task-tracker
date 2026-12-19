@@ -35,9 +35,15 @@ def _ensure_user_columns() -> None:
     from sqlalchemy import text
     with engine.begin() as conn:
         cols = {row[1] for row in conn.execute(text("PRAGMA table_info(users)"))}
-        for col in ("is_admin", "can_manage_users"):
+        migrations = {
+            "is_admin": "BOOLEAN NOT NULL DEFAULT 0",
+            "can_manage_users": "BOOLEAN NOT NULL DEFAULT 0",
+            # версия сессий: инвалидация JWT при смене/сбросе пароля
+            "token_version": "INTEGER NOT NULL DEFAULT 0",
+        }
+        for col, ddl in migrations.items():
             if col not in cols:
-                conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} BOOLEAN NOT NULL DEFAULT 0"))
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {ddl}"))
 
 
 def init_db() -> None:

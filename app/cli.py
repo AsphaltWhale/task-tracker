@@ -23,6 +23,8 @@ def reset_password(username: str) -> int:
         alphabet = string.ascii_letters + string.digits
         new_password = "".join(secrets.choice(alphabet) for _ in range(12))
         user.password_hash = security.hash_password(new_password)
+        # инвалидируем сессии пользователя тем же механизмом, что и API-сброс пароля
+        user.token_version = (user.token_version or 0) + 1
         db.commit()
         print(f"Пароль для '{username}' сброшен. Новый пароль: {new_password}")
         print("Сохраните его — повторный показ невозможен.")
