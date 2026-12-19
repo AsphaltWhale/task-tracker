@@ -32,14 +32,17 @@ def get_secret_key() -> str:
 
 
 def create_token(user_id: int, username: str, token_version: int = 0) -> str:
+    # iat/exp — абсолютный epoch (now_epoch), а не now().timestamp():
+    # naive-время зоны приложения нельзя трактовать как системную локальную зону
+    iat = timeutil.now_epoch()
     payload = {
         "sub": str(user_id),
         "username": username,
         # tv — версия сессий: сверяется с User.token_version при каждой проверке,
         # поэтому смена/сброс пароля инвалидирует ранее выданные токены
         "tv": token_version,
-        "iat": int(timeutil.now().timestamp()),
-        "exp": int(timeutil.now().timestamp()) + COOKIE_TTL_DAYS * 86400,
+        "iat": iat,
+        "exp": iat + COOKIE_TTL_DAYS * 86400,
     }
     return jwt.encode(payload, get_secret_key(), algorithm=JWT_ALG)
 

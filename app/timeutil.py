@@ -24,5 +24,17 @@ def now() -> datetime:
     return datetime.now(_TZ or _FALLBACK_TZ).replace(microsecond=0, tzinfo=None)
 
 
+def now_epoch() -> int:
+    """Абсолютное UNIX-время (UTC-epoch) — для JWT-claims и подобных нужд.
+
+    now() возвращает «стеночное» время зоны приложения (для дат и дедлайнов);
+    у naive-даты .timestamp() трактует время как СИСТЕМНУЮ локальную зону,
+    поэтому на сервере с системной TZ, отличной от зоны приложения,
+    now().timestamp() даёт сдвиг (iat уходил в будущее — PyJWT отклонял токены).
+    У aware-даты .timestamp() всегда абсолютное время, независимо от системной TZ.
+    """
+    return int(datetime.now(_TZ or _FALLBACK_TZ).timestamp())
+
+
 def today() -> date:
     return now().date()
