@@ -107,3 +107,69 @@ def test_import_logs_history(make_client, register):
     tid = c.get("/api/v1/tasks").json()["tasks"][0]["id"]
     h = c.get(f"/api/v1/tasks/{tid}/history").json()
     assert any(e["field"] == "created" and e["changed_by"] == "root" for e in h)
+
+
+def test_import_bare_json_array(make_client, register):
+    """Регресс: «голый» массив задач (без обёртки {"tasks": …}) импортируется, а не 500."""
+    c = make_client(); register(c, "root")
+    content = json.dumps([{"title": "Из массива"}, {"title": "Ещё одна"}], ensure_ascii=False)
+    r = c.post("/api/v1/import", params={"format": "json"},
+               files={"file": ("t.json", content, "application/json")})
+    assert r.status_code == 200, r.text
+    assert r.json()["created"] == 2
+
+
+def test_import_bad_json_top_level_400(make_client, register):
+    """Регресс: JSON-скаляр/структура не-объект и не-массив → 400, а не 500."""
+    c = make_client(); register(c, "root")
+    for bad in ("5", '"строка"', '{"tasks": 42}'):
+        r = c.post("/api/v1/import", params={"format": "json"},
+                   files={"file": ("t.json", bad, "application/json")})
+        assert r.status_code == 400, f"{bad} -> {r.status_code}"
+        assert "detail" in r.json()
+
+
+def test_import_non_dict_rows_skipped_not_500(make_client, register):
+    """Регресс: не-словарные элементы массива идут в skipped_invalid с номером строки."""
+    c = make_client(); register(c, "root")
+    content = json.dumps({"tasks": ["просто строка", 42, {"title": "Норма"}]})
+    r = c.post("/api/v1/import", params={"format": "json"},
+               files={"file": ("t.json", content, "application/json")})
+    assert r.status_code == 200, r.text
+    report = r.json()
+    assert report["created"] == 1
+    assert len(report["skipped_invalid"]) == 2
+    assert any("row #1" in s for s in report["skipped_invalid"])
+    assert any("row #2" in s for s in report["skipped_invalid"])
+
+
+def test_import_done_task_keeps_completed_at(make_client, register):
+    """Регресс: done-задача при импорте сохраняет completed_at (round-trip с экспортом)."""
+    c = make_client(); register(c, "root")
+    content = json.dumps({"tasks": [
+        {"title": "Done с датой", "status": "done", "completed_at": "2026-12-02T10:00:00"},
+        {"title": "Done без даты", "status": "done"},
+    ]}, ensure_ascii=False)
+    r = c.post("/api/v1/import", params={"format": "json"},
+               files={"file": ("t.json", content, "application/json")})
+    assert r.status_code == 200, r.text
+    tasks = {t["title"]: t for t in c.get("/api/v1/tasks?include_archived=true").json()["tasks"]}
+    assert tasks["Done с датой"]["completed_at"].startswith("2026-12-02T10:00:00")
+    # без даты completed_at подставляется (иначе задача никогда не архивировалась бы)
+    assert tasks["Done без даты"]["completed_at"]
+
+
+def test_import_rejects_float_every_days(make_client, register):
+    """Регресс: дробный every_days (2.5) отклоняется, а не молча усекается до 2."""
+    c = make_client(); register(c, "root")
+    content = json.dumps({"tasks": [
+        {"title": "Дробный", "due_date": "2026-12-31", "recurrence_every_days": 2.5},
+        {"title": "Целый float", "due_date": "2026-12-31", "recurrence_every_days": 3.0},
+    ]})
+    r = c.post("/api/v1/import", params={"format": "json"},
+               files={"file": ("t.json", content, "application/json")})
+    assert r.status_code == 200, r.text
+    report = r.json()
+    assert report["created"] == 1  # только «Целый float» (3.0 → 3)
+    assert len(report["skipped_invalid"]) == 1
+    assert "row #1" in report["skipped_invalid"][0]

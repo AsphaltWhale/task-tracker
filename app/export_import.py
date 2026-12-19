@@ -7,12 +7,12 @@
 import csv
 import io
 import json
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from . import crud, schemas
+from . import crud, schemas, timeutil
 from .models import Task, User
 
 CSV_COLUMNS = ["id", "title", "description", "status", "due_date", "priority",
@@ -64,8 +64,10 @@ def _resolve_author(db: Session, name: str | None, fallback: User) -> tuple[User
     return fallback, True
 
 
-def _validate_row(row: dict) -> tuple[str, str | None, str | None, str | None, str]:
+def _validate_row(row: dict) -> tuple[str, str | None, str | None, str | None, str, datetime | None]:
     """Валидация строки импорта по правилам API (ТЗ §3.1). Бросает ValueError."""
+    if not isinstance(row, dict):
+        raise ValueError("строка должна быть JSON-объектом")
     title = (row.get("title") or "").strip()
     if not title:
         raise ValueError("пустой title")
@@ -81,6 +83,8 @@ def _validate_row(row: dict) -> tuple[str, str | None, str | None, str | None, s
     if every not in (None, ""):
         if isinstance(every, bool):
             raise ValueError(f"recurrence_every_days должен быть целым ≥ 1: {every!r}")
+        if isinstance(every, float) and not every.is_integer():
+            raise ValueError(f"recurrence_every_days должен быть целым ≥ 1: {every!r}")
         try:
             n = int(every)
         except (TypeError, ValueError):
@@ -88,8 +92,9 @@ def _validate_row(row: dict) -> tuple[str, str | None, str | None, str | None, s
         if n < 1:
             raise ValueError(f"recurrence_every_days должен быть ≥ 1: {n}")
         rec = json.dumps({"every_days": n}, ensure_ascii=False)
+    completed_at = _parse_datetime(row.get("completed_at"))
     schemas.validate_fields(due_date, priority, rec)
-    return title, due_date, priority, rec, status
+    return title, due_date, priority, rec, status, completed_at
 
 
 def import_data(db: Session, *, content: str, fmt: str, fallback_author: User) -> dict:
@@ -99,12 +104,20 @@ def import_data(db: Session, *, content: str, fmt: str, fallback_author: User) -
     skipped_invalid: list[str] = []
     author_fallback: list[str] = []
 
-    existing = {t.title for t in db.query(Task).all()}
+    existing = {row[0] for row in db.query(Task.title).all()}
 
-    rows: list[dict] = []
+    rows: list = []
     if fmt == "json":
         data = json.loads(content)
-        rows = data.get("tasks", data if isinstance(data, list) else [])
+        if isinstance(data, list):
+            rows = data  # «голый» массив задач
+        elif isinstance(data, dict):
+            tasks = data.get("tasks", [])
+            if not isinstance(tasks, list):
+                raise ValueError("поле «tasks» должно быть списком")
+            rows = tasks
+        else:
+            raise ValueError('JSON-импорт: ожидается объект {"tasks": [...]} или массив задач')
     elif fmt == "csv":
         reader = csv.DictReader(io.StringIO(content))
         rows = list(reader)
@@ -113,7 +126,7 @@ def import_data(db: Session, *, content: str, fmt: str, fallback_author: User) -
 
     for i, row in enumerate(rows, start=1):
         try:
-            title, due_date, priority, rec, status = _validate_row(row)
+            title, due_date, priority, rec, status, completed_at = _validate_row(row)
         except ValueError as e:
             skipped_invalid.append(f"row #{i}: {e}")
             continue
@@ -123,6 +136,12 @@ def import_data(db: Session, *, content: str, fmt: str, fallback_author: User) -
         author, fb = _resolve_author(db, row.get("author"), fallback_author)
         if fb:
             author_fallback.append(title)
+        if status == "done":
+            # без completed_at задача никогда не попала бы в автоархив;
+            # при импорте без даты считаем завершённой «сейчас»
+            completed_at = completed_at or timeutil.now()
+        else:
+            completed_at = None
         task = Task(
             title=title,
             description=row.get("description") or None,
@@ -130,6 +149,7 @@ def import_data(db: Session, *, content: str, fmt: str, fallback_author: User) -
             due_date=due_date,
             priority=priority,
             recurrence=rec,
+            completed_at=completed_at,
             author_id=author.id,
         )
         db.add(task)
@@ -152,3 +172,11 @@ def _parse_date(v):
     if isinstance(v, date):
         return v
     return date.fromisoformat(str(v))
+
+
+def _parse_datetime(v):
+    if not v:
+        return None
+    if isinstance(v, datetime):
+        return v
+    return datetime.fromisoformat(str(v))

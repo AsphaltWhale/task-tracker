@@ -10,6 +10,22 @@ from ..models import User
 
 router = APIRouter(prefix="/api/v1", tags=["export"])
 
+# Защита от случайных/чужих больших файлов: импорт читаем в память целиком
+MAX_IMPORT_BYTES = 50 * 1024 * 1024
+_CHUNK = 1024 * 1024
+
+
+async def _read_limited(file: UploadFile) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(_CHUNK):
+        total += len(chunk)
+        if total > MAX_IMPORT_BYTES:
+            raise HTTPException(status_code=413,
+                                detail=f"Файл больше {MAX_IMPORT_BYTES // (1024 * 1024)} МБ")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
 
 @router.get("/export")
 def export(format: str = Query("json", pattern="^(json|csv)$"),
@@ -30,7 +46,7 @@ async def import_data(format: str = Query("json", pattern="^(json|csv)$"),
                       user: User = Depends(get_current_user),
                       db: Session = Depends(get_session)):
     try:
-        content = (await file.read()).decode("utf-8-sig")
+        content = (await _read_limited(file)).decode("utf-8-sig")
         report = export_import.import_data(db, content=content, fmt=format, fallback_author=user)
     except UnicodeDecodeError:
         raise HTTPException(status_code=400, detail="Ошибка импорта: файл не в кодировке UTF-8")
