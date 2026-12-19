@@ -70,9 +70,14 @@ def on_revert_from_done(db: Session, task: Task) -> bool:
     instance = find_generated_instance(db, task.id)
     if instance is None:
         return False
+    # «нетронутый»: не менялся (history появляется при любой правке полей —
+    # это надёжнее сравнения updated_at == created_at, которое ломается при
+    # правке в ту же секунду из-за точности до секунды), без комментариев,
+    # title/description совпадают с исходной задачей
     untouched = (
         instance.updated_at == instance.created_at
         and not instance.comments
+        and not instance.history
         and instance.description == task.description
         and instance.title == task.title
     )

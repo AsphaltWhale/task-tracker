@@ -13,8 +13,9 @@ router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"])
 
 
 def _read(t: Task) -> schemas.TaskRead:
+    # model_validate уже разрешает author (User → username) через валидатор схемы;
+    # overdue — вычисляемое поле, добавляем его и пере-собираем модель
     d = schemas.TaskRead.model_validate(t).model_dump()
-    d["author"] = t.author.username if t.author else ""
     d["overdue"] = crud.is_overdue(t)
     return schemas.TaskRead(**d)
 
@@ -122,7 +123,7 @@ def delete_task(task_id: int, user: User = Depends(get_current_user),
     task = crud.get_task(db, task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Задача не найдена")
-    crud.delete_task(db, task, actor=user)
+    crud.delete_task(db, task)
 
 
 @router.post("/{task_id}/complete")

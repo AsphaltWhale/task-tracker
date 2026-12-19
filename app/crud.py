@@ -38,6 +38,9 @@ def archive_stale_done(db: Session) -> int:
     cutoff = timeutil.now() - timedelta(days=ARCHIVE_AFTER_DAYS)
     q = (db.query(Task)
          .filter(Task.status == "done", Task.archived_at.is_(None), Task.completed_at <= cutoff))
+    if not q.first():
+        # нечего архивировать — не делаем UPDATE+commit на каждом чтении (list_tasks вызывает это часто)
+        return 0
     n = q.update({Task.archived_at: timeutil.now()}, synchronize_session=False)
     db.commit()
     return n
@@ -156,7 +159,7 @@ def update_task(db: Session, task: Task, *, actor: User, fields: dict) -> Task:
     return task
 
 
-def delete_task(db: Session, task: Task, *, actor: User) -> None:
+def delete_task(db: Session, task: Task) -> None:
     # экземпляры не удаляются; связь обнуляется (ON DELETE SET NULL)
     db.query(Task).filter(Task.generated_from_task_id == task.id).update(
         {Task.generated_from_task_id: None}, synchronize_session=False)

@@ -364,7 +364,12 @@ class TrayApp:
 
     def start_server(self) -> None:
         if self.thread is not None and self.thread.alive:
-            return
+            if self.state in ("running", "starting"):
+                return  # сервер уже работает
+            # поток жив, но сервер не отвечает (состояние error/stopped):
+            # гасим старый поток, иначе пункт меню «Запустить сервер» бездействовал бы
+            self.thread.stop(timeout=5)
+            time.sleep(0.3)
         host, port = self.cfg["host"], self.cfg["port"]
         # быстрая проверка, не занят ли порт
         probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -387,22 +392,43 @@ class TrayApp:
         set_state(self, "starting")
         threading.Thread(target=self._watch, daemon=True).start()
 
+    def _mark_running(self) -> None:
+        """Перевести состояние в «running» и открыть браузер (если включено)."""
+        set_state(self, "running")
+        if self.cfg["open_browser"]:
+            time.sleep(0.4)  # даём uvicorn завершить старт
+            webbrowser.open(self.url)
+
     def _watch(self) -> None:
         thread = self.thread
         assert thread is not None
-        ok = thread.wait_ready(timeout=HEALTH_TIMEOUT)
-        if ok:
-            set_state(self, "running")
-            if self.cfg["open_browser"]:
-                time.sleep(0.4)  # даём uvicorn завершить старт
-                webbrowser.open(self.url)
+        host, port = _client_host(thread._host), thread._port
+        if thread.wait_ready(timeout=HEALTH_TIMEOUT):
+            self._mark_running()
         elif thread.error is not None:
             set_state(self, "error")
             self._notify(f"Сервер не запустился: {thread.error}")
+            return
         else:
-            set_state(self, "stopped")
-            self._notify("Сервер не смог запуститься — см. журнал launcher.log")
-        # дальше наблюдаем за живостью сервера
+            # wait_ready истёк, но поток жив — сервер может стартовать медленно
+            # (антивирус, медленный диск). Не сдаёмся: ждём ещё окно и поднимаем
+            # состояние в «running», как только health-check зелёет.
+            set_state(self, "starting")
+            deadline = time.monotonic() + HEALTH_TIMEOUT
+            while thread.alive and time.monotonic() < deadline:
+                if _health_ok(host, port):
+                    self._mark_running()
+                    break
+                time.sleep(0.5)
+            else:
+                if thread.alive:
+                    set_state(self, "error")
+                    self._notify("Сервер не ответил на health-check — см. журнал launcher.log")
+                else:
+                    set_state(self, "stopped")
+                    self._notify("Сервер не смог запуститься — см. журнал launcher.log")
+                return
+        # сервер запущен — наблюдаем за живостью, пока он не остановится
         while thread.alive:
             time.sleep(0.5)
         if self.state == "running":

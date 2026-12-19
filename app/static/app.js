@@ -163,6 +163,14 @@ function openTaskModal(task) {
   const modal = document.getElementById("modal");
   const form = document.getElementById("task-form");
   form.reset();
+  // form.reset() не возвращает disabled у rec-days (это не значение формы) —
+  // явно сбрасываем блок повторения в исходное состояние, иначе после
+  // редактирования повторяющейся задачи поле «дней» останется активным
+  const recOn = document.getElementById("rec-on");
+  const recDays = document.getElementById("rec-days");
+  recOn.checked = false;
+  recDays.disabled = true;
+  recDays.value = "";
   document.getElementById("modal-title").textContent = task ? "Редактировать задачу" : "Новая задача";
   form.task_id.value = task ? task.id : "";
   if (task) {
@@ -173,9 +181,9 @@ function openTaskModal(task) {
     if (task.recurrence) {
       try {
         const days = JSON.parse(task.recurrence).every_days;
-        document.getElementById("rec-on").checked = true;
-        document.getElementById("rec-days").value = days;
-        document.getElementById("rec-days").disabled = false;
+        recOn.checked = true;
+        recDays.value = days;
+        recDays.disabled = false;
       } catch (_) {}
     }
   }
