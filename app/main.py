@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Task Tracker", version="0.6.0", lifespan=lifespan)
+app = FastAPI(title="Task Tracker", version="0.6.1", lifespan=lifespan)
 
 app.include_router(auth_router)
 app.include_router(tasks_router.router)

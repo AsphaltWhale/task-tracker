@@ -6,7 +6,7 @@
 !include "FileFunc.nsh"
 
 !define APPNAME        "Task Tracker"
-!define APPVERSION     "0.6.0"
+!define APPVERSION     "0.6.1"
 !define EXENAME        "TaskTracker.exe"
 !define UNINSTEXE      "Uninstall ${APPNAME}.exe"
 !define PUBLISHER      "Asphalt Whale"
